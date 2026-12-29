@@ -7,11 +7,9 @@ Type one request and get a tested, reviewed commit. dev-flow researches the chan
 You need Claude Code, git, Node 18 or later, and Chrome for browser testing.
 
 ```
-claude plugin marketplace add <repository URL>
+claude plugin marketplace add https://github.com/pawan1793/thalia-dev-flow.git
 claude plugin install thalia-dev-flow@thalia
 ```
-
-TODO: replace `<repository URL>` once this repository has a remote. Until then, use the path to a local clone.
 
 ## Set up a project (once per project)
 
