@@ -1,5 +1,5 @@
 {
-  "model": "opusplan",
+  "model": "opus",
   "permissions": {
     "allow": ["Bash(node --test)", "Bash(claude plugin validate *)"],
     "ask": ["Bash(git commit *)", "Bash(git push *)"],

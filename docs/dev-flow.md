@@ -16,7 +16,7 @@ TODO: replace `<repository URL>` once this repository has a remote. Until then, 
 ## Set up a project (once per project)
 
 1. Copy `templates/CLAUDE.md` to the project root as `CLAUDE.md` and fill in every TODO. If the project already has one, merge the sections in. The commands, the test-login location and the main user journey matter most.
-2. Merge `templates/settings.json` into the project's `.claude/settings.json`. It sets the model to `opusplan` (Opus plans, Sonnet codes), asks before commit and push, and blocks env files.
+2. Merge `templates/settings.json` into the project's `.claude/settings.json`. It sets the model to `opus` for both planning and coding, asks before commit and push, and blocks env files.
 3. Add the project's safe test and lint commands to `permissions.allow` so they run without a prompt. Examples:
 
 | Stack | Lines to add |
