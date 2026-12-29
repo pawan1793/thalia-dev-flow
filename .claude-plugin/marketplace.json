@@ -1,0 +1,14 @@
+{
+  "name": "thalia",
+  "description": "Thalia team plugins for Claude Code",
+  "owner": {
+    "name": "Thalia"
+  },
+  "plugins": [
+    {
+      "name": "thalia-dev-flow",
+      "source": "./",
+      "description": "Research, plan, code, test, review and commit workflow with developer approval gates."
+    }
+  ]
+}

@@ -1,0 +1,43 @@
+# thalia-dev-flow
+
+A Claude Code plugin. It is used inside other projects, so nothing here may assume a stack: the workflow finds each project's commands at run time.
+
+## Stack
+
+Markdown for skills and agents. Node 18+ with no dependencies for the scripts in `hooks/`, `bin/` and `lib/`.
+
+## Commands
+
+| Task | Command |
+|---|---|
+| Run the tests | `node --test` |
+| Validate the plugin | `claude plugin validate .` |
+| Try the plugin without installing it | `claude --plugin-dir .` |
+
+There is no formatter or linter in this repository. Match the surrounding code.
+
+## Layout
+
+- `skills/dev-flow/SKILL.md` is the workflow. `checklists.md` and `platforms/*.md` are read only when a task needs them.
+- `agents/*.md` are the four subagents. The `model:` line in each sets its model.
+- `hooks/guard.js` confirms commits and pushes, blocks env files and keeps the tester to test files. `hooks/format.js` runs the host project's formatter.
+- `bin/dev-flow-check` is the mechanical quality check. `lib/paths.js` holds the path rules it shares with the guard.
+- `templates/` holds the files each project copies. `docs/dev-flow.md` is the team guide.
+
+## Conventions
+
+- Keep `SKILL.md` under 150 lines, with the coding rules first. After a context compaction only the start of a skill is kept.
+- A rule with no exceptions belongs in a hook or in `dev-flow-check`, with a test. A rule that needs judgement belongs in the skill or an agent.
+- Every change to `hooks/`, `bin/` or `lib/` comes with a test in `tests/`.
+- Agents end their report with a `STATUS:` line. The skill treats anything but `PASS` as not passed.
+
+## Do not
+
+- Do not add `hooks`, `mcpServers` or `permissionMode` to an agent's frontmatter. Claude Code ignores them for plugin agents.
+- Do not add a dependency to the scripts. They must run with Node alone.
+- Do not write a real-looking secret into a test. Build fake ones by joining strings.
+- Do not add always-on instructions. The coding rules apply only while dev-flow is running.
+
+## Commits
+
+`<type>: <summary>`, where the type is `feat`, `fix`, `refactor`, `test`, `docs` or `chore`. Bump `version` in `.claude-plugin/plugin.json` when behaviour changes, or installed copies will not update.
