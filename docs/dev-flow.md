@@ -45,6 +45,7 @@ dev-flow records its baseline, lint, type-check and test runs by wrapping them i
 | `/thalia-dev-flow:build resume` | Continue the build at its first closed gate. |
 | `/thalia-dev-flow:setup` | Prepare a project, or check that its setup is still right. |
 | `/thalia-dev-flow:research <question>` | Research the codebase and official docs, without changing code. |
+| `/thalia-dev-flow:shopify-web-components <file>` | Review Shopify app UI files against the Polaris web component rules. Prints one `path:line - issue` per finding and changes nothing. |
 
 ## What happens
 
@@ -91,13 +92,15 @@ In every session where the plugin is enabled:
 - Env files cannot be read, edited or named in a command. `.env.example`, `.env.sample`, `.env.template` and `.env.dist` are allowed.
 - Edited files are formatted with the project's own formatter (Pint, Prettier, Biome, Ruff or Black). A file that was not formatted before the edit is left alone, so unrelated lines never change.
 - After a context compaction, Claude is pointed back at the task's progress file and the stage it had reached. Nothing is added when no task is active.
+- In a Shopify app, Claude loads the `shopify-web-components` rules by itself when it writes or reviews front-end code: which `s-*` tags and attributes exist on each surface (embedded app pages, and admin, checkout, customer account and POS extensions) and how to use them. This is the only skill that is not started by a command. The tag lists were checked against the Shopify docs on 2026-12-30; a newer component has to be added to the skill.
 
 Only while dev-flow is running:
 
 - Eight coding rules, starting with: smallest necessary change, match existing style, keep it simple, leave nothing behind. They are at the top of `skills/dev-flow/SKILL.md`.
 - The tester agent can edit test files only.
 - Editing a file that is not in the approved plan asks first. Tests and lockfiles are exempt. If the prompt appears after a task is over, delete `.dev-flow/active`.
-- `dev-flow-check` scans the change and reports findings by tag: `scope`, `whitespace`, `debug`, `placeholder`, `commented-code`, `suppression`, `skipped-test`, `tests`, `error-handling`, `secret`, `dependency`, `size`, `evidence`. Its result also appears in the commit prompt. It reports; you decide.
+- `dev-flow-check` scans the change and reports findings by tag: `scope`, `whitespace`, `debug`, `placeholder`, `commented-code`, `suppression`, `skipped-test`, `tests`, `error-handling`, `secret`, `dependency`, `size`, `evidence`, `shopify`. Its result also appears in the commit prompt. It reports; you decide.
+- The `shopify` findings appear only in a repository with a `shopify.app*.toml`: an `s-*` tag that is not a known Polaris web component, and the unversioned `polaris.js` script, which serves Polaris 1.
 - The `dependency` findings include versions that can change on their own (`latest`, `*`, git) and npm, yarn or pnpm lockfiles that download from a host they did not use before.
 - `dev-flow-run` keeps the full output of each lint, type-check and test run and records its exit status against the exact state of the files. The commit prompt then says whether the tests passed on the change you are committing, failed, or ran before the latest edits.
 - The commit prompt says so when the commit would go on `main` or `master`.

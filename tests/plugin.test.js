@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { builtinModules } = require('node:module');
 const { test } = require('node:test');
+const { TAGS } = require('../lib/shopify');
 
 const root = path.join(__dirname, '..');
 const read = (...parts) => fs.readFileSync(path.join(root, ...parts), 'utf8');
@@ -39,6 +40,26 @@ test('the build skill fits the line limit and repeats the coding rules word for 
   const build = read('skills', 'build', 'SKILL.md');
   assert.ok(build.trimEnd().split('\n').length <= SKILL_MAX_LINES);
   assert.strictEqual(rules(build), rules(skill));
+});
+
+test('the Shopify skill fits the line limit, opens with the rules and is the only skill Claude loads by itself', () => {
+  const lines = read('skills', 'shopify-web-components', 'SKILL.md').trimEnd().split('\n');
+  assert.ok(lines.length <= SKILL_MAX_LINES, `SKILL.md has ${lines.length} lines; the limit is ${SKILL_MAX_LINES}`);
+  assert.strictEqual(lines.find((line) => line.startsWith('## ')), '## Rules');
+  const selfLoading = fs
+    .readdirSync(path.join(root, 'skills'))
+    .filter((name) => !/^disable-model-invocation: true$/m.test(read('skills', name, 'SKILL.md').split(/^---$/m)[1]));
+  assert.deepStrictEqual(selfLoading, ['shopify-web-components']);
+});
+
+test('the Shopify skill and the check know the same tags', () => {
+  const tagsIn = (text) => text.match(/(?<![\w-])s-[a-z][a-z0-9-]*/g) || [];
+  const surfaces = markdownFiles(path.join('skills', 'shopify-web-components', 'surfaces')).map((file) => read(file));
+  for (const file of markdownFiles(path.join('skills', 'shopify-web-components'))) {
+    for (const tag of tagsIn(read(file))) assert.ok(TAGS.has(tag), `${file} names ${tag}, which lib/shopify.js does not know`);
+  }
+  const listed = new Set(surfaces.flatMap(tagsIn));
+  for (const tag of TAGS) assert.ok(listed.has(tag), `no surface file lists ${tag}`);
 });
 
 test('every agent has the status contract and no frontmatter key Claude Code ignores', () => {

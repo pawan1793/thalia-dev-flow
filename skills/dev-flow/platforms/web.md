@@ -9,9 +9,18 @@ The project's `CLAUDE.md` wins. For anything it does not give, detect the stack 
 | `artisan` and `composer.json` | Laravel | Tests: `php artisan test`, or `vendor/bin/phpunit` or `vendor/bin/pest` if that is what `composer.json` uses. Lint: `vendor/bin/pint --test` if Pint is installed. Static analysis: `vendor/bin/phpstan analyse` if installed. Run: `php artisan serve`. |
 | `vite.config.*` beside Laravel | Laravel + Vite | Front end: the `dev` and `build` scripts in `package.json`. The app needs both the PHP server and the Vite dev server. |
 | `package.json` | Node or TypeScript | The `scripts` block: look for `test`, `lint`, `typecheck` or `type-check`, `dev`, `build`. Package manager from the lockfile: `pnpm-lock.yaml` is pnpm, `yarn.lock` is yarn, otherwise npm. |
+| `shopify.app.toml` | Shopify app | The `scripts` block in `package.json`; `dev` usually runs `shopify app dev`. UI extensions are in `extensions/*/`, each with a `shopify.extension.toml`. See Shopify app below. |
 | `pyproject.toml` or `requirements.txt` | Python | Tests: `pytest` if it is a dependency. Lint: `ruff check` if configured. Types: `mypy` if configured. Run command: from the README or `CLAUDE.md`. |
 
 If a command you need is in none of these places, ask the developer. Do not guess one.
+
+## Shopify app
+
+The front end of a Shopify app is built from Polaris web components. The rules are in [shopify-web-components](../../shopify-web-components/SKILL.md).
+
+- Before stage 3, read that file and the surface file it names for each front-end file in the plan.
+- At stage 4, give the reviewer the absolute paths of both, with the diff, as extra rule files.
+- An embedded app page renders only inside the Shopify admin, so qa opens it through the development store, as in flow 2 below.
 
 ## Run the app for qa
 

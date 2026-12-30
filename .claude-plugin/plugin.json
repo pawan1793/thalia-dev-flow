@@ -1,9 +1,9 @@
 {
   "name": "thalia-dev-flow",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Takes one development request through research, design, plan, code, test and review to a commit or a draft pull request, with developer approval and scripted gates.",
   "author": {
     "name": "Thalia"
   },
-  "keywords": ["workflow", "testing", "code-review", "research"]
+  "keywords": ["workflow", "testing", "code-review", "research", "shopify"]
 }

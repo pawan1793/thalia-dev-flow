@@ -270,3 +270,53 @@ test('works before the first commit and outside git', () => {
   assert.match(first.stdout, /\[debug\] app\.js:1/);
   fs.rmSync(fresh, { recursive: true });
 });
+
+test('in a Shopify app an unknown s- tag and the unversioned Polaris script are reported', () => {
+  write('shopify.app.toml', 'name = "sample"\n');
+  write(
+    'app/routes/app.settings.tsx',
+    [
+      'export default function Settings() {',
+      '  return (',
+      '    <s-page heading="Settings">',
+      '      <s-card>',
+      '        <s-text-field label="Store name" name="storeName" />',
+      '      </s-card>',
+      '    </s-page>',
+      '  );',
+      '}',
+      '',
+    ].join('\n'),
+  );
+  write('app/root.html', '<script src="https://cdn.shopify.com/shopifycloud/polaris.js"></script>\n');
+  const { status, output } = runCheck();
+  assert.strictEqual(status, 1);
+  assert.match(output, /\[shopify\] app\/routes\/app\.settings\.tsx:4: <s-card> is not a known Polaris web component/);
+  assert.match(output, /\[shopify\] app\/root\.html:1: unversioned polaris\.js/);
+  assert.strictEqual(output.match(/\[shopify\]/g).length, 2, output);
+});
+
+test('known tags, the versioned script and a comparison that looks like a tag pass in a Shopify app', () => {
+  write('shopify.app.dev.toml', 'name = "sample"\n');
+  write(
+    'extensions/note/src/Block.jsx',
+    [
+      'export const fits = (i, s, offset) => i <s-offset;',
+      'export const Block = () => (',
+      '  <s-admin-block heading="Note">',
+      '    <s-stack gap="base">',
+      '      <s-text>Saved</s-text>',
+      '    </s-stack>',
+      '  </s-admin-block>',
+      ');',
+      '',
+    ].join('\n'),
+  );
+  write('app/root.html', '<script src="https://cdn.shopify.com/shopifycloud/polaris-2.js"></script>\n');
+  assert.doesNotMatch(runCheck().output, /\[shopify\]/);
+});
+
+test('outside a Shopify app an s- tag is not checked', () => {
+  write('src/widget.html', '<s-card>Another library</s-card>\n');
+  assert.doesNotMatch(runCheck().output, /\[shopify\]/);
+});

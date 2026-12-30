@@ -8,6 +8,7 @@ const { LOCKFILE, GENERATED, isEnvFile, isTestPath, activeTask } = require('../l
 const { readPlan, isOutsidePlan } = require('../lib/plan');
 const { readEvidence, describeEvidence } = require('../lib/evidence');
 const { snapshotTree } = require('../lib/snapshot');
+const { APP_CONFIG, shopifyFindings } = require('../lib/shopify');
 
 const QUICK_MAX_FILES = 2;
 const FULL_MAX_FILES = 15;
@@ -215,6 +216,7 @@ const activeFile = activeTask(process.cwd());
 const planFile = option('--plan') || activeFile;
 const plan = planFile ? readPlan(planFile) : { files: [], size: undefined };
 const size = option('--size') || plan.size;
+const shopifyApp = lines(git('ls-files', '--cached', '--others', '--exclude-standard', '--', APP_CONFIG)).length > 0;
 const findings = [];
 
 function report(tag, file, detail, line) {
@@ -253,6 +255,9 @@ added.forEach((entry, index) => {
     if ((!rule.files || rule.files.test(entry.file)) && rule.pattern.test(entry.text)) {
       report(rule.tag, entry.file, snippet, entry.line);
     }
+  }
+  if (shopifyApp) {
+    for (const detail of shopifyFindings(entry.file, entry.text)) report('shopify', entry.file, detail, entry.line);
   }
   if (swallowsError(added[index - 1], entry)) {
     report('error-handling', entry.file, 'error caught and ignored', entry.line - 1);
