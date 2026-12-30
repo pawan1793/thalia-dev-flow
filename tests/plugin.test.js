@@ -34,6 +34,13 @@ test('the dev-flow skill fits the line limit and opens with the coding rules', (
   assert.strictEqual(lines.find((line) => line.startsWith('## ')), '## Coding rules');
 });
 
+test('the build skill fits the line limit and repeats the coding rules word for word', () => {
+  const rules = (text) => /^## Coding rules\n[\s\S]*?^8\. .*$/m.exec(text)[0];
+  const build = read('skills', 'build', 'SKILL.md');
+  assert.ok(build.trimEnd().split('\n').length <= SKILL_MAX_LINES);
+  assert.strictEqual(rules(build), rules(skill));
+});
+
 test('every agent has the status contract and no frontmatter key Claude Code ignores', () => {
   for (const file of agents) {
     const [, frontmatter, body] = read(file).split(/^---$/m);

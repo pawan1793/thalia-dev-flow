@@ -63,6 +63,13 @@ test('file tools cannot touch env files', () => {
   assert.strictEqual(runGuard({ tool_name: 'Grep', tool_input: { pattern: 'x' } }).permissionDecision, 'none');
 });
 
+test("reading the plugin's own instructions needs no permission", () => {
+  const plugin = path.join(__dirname, '..');
+  assert.strictEqual(fileTool('Read', path.join(plugin, 'skills', 'build', 'design.md')), 'allow');
+  assert.strictEqual(fileTool('Read', path.join(plugin, 'skills', '..', 'hooks', 'guard.js')), 'none');
+  assert.strictEqual(fileTool('Edit', path.join(plugin, 'skills', 'build', 'design.md')), 'none');
+});
+
 test('tester agent edits test files only', () => {
   const tester = 'thalia-dev-flow:tester';
   assert.strictEqual(fileTool('Edit', '/project/src/app.js', tester), 'deny');

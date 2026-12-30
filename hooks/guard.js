@@ -8,6 +8,7 @@ const { isEnvFile, isTestPath, activeTask } = require('../lib/paths');
 const { readPlan, isOutsidePlan } = require('../lib/plan');
 const { gitCall } = require('../lib/shell');
 const { destructiveActions } = require('../lib/destructive');
+const { activeBuild, decideCommand, decideEdit, decideBrowser } = require('../lib/build');
 
 function decide(permissionDecision, permissionDecisionReason) {
   process.stdout.write(
@@ -68,6 +69,8 @@ if (tool === 'Bash') {
       `thalia-dev-flow: this command names ${envFiles.join(', ')}. Env files are off limits; ask the developer to run it.`,
     );
   }
+  const decision = decideCommand(projectDir, command, Boolean(input.agent_id));
+  if (decision?.permission) decide(decision.permission, `thalia-dev-flow: ${decision.reason}`);
   const reasons = destructiveActions(command).map((action) => `confirm this command: it ${action}.`);
   const calls = gitCalls(command);
   const pushes = calls.filter((call) => call.subcommand === 'push');
@@ -80,7 +83,14 @@ if (tool === 'Bash') {
     const details = active ? branchNote(projectDir) + stagedCheck(projectDir) : '';
     reasons.push(`confirm this commit.${details}`);
   }
+  if (decision) reasons.push(decision.reason);
   if (reasons.length > 0) decide('ask', `thalia-dev-flow: ${reasons.join('\n')}`);
+  process.exit(0);
+}
+
+if (tool.startsWith('mcp__')) {
+  const decision = decideBrowser(projectDir, tool, toolInput);
+  if (decision) decide(decision.permission, `thalia-dev-flow: ${decision.reason}`);
   process.exit(0);
 }
 
@@ -91,7 +101,11 @@ if (isEnvFile(path.basename(target))) {
   decide('deny', `thalia-dev-flow: ${path.basename(target)} is an env file and is off limits.`);
 }
 
-if (tool === 'Read' || tool === 'Grep') process.exit(0);
+if (tool === 'Read' || tool === 'Grep') {
+  const inPlugin = path.relative(path.join(__dirname, '..'), path.resolve(projectDir, target)).split(path.sep).join('/');
+  if (tool === 'Read' && /^(skills|templates|docs)\/.+/.test(inPlugin)) decide('allow', "thalia-dev-flow: the plugin's own instructions.");
+  process.exit(0);
+}
 
 const relative = path.relative(projectDir, path.resolve(projectDir, target)).split(path.sep).join('/');
 if (/(^|:)tester$/.test(input.agent_type || '') && !isTestPath(relative)) {
@@ -101,8 +115,17 @@ if (/(^|:)tester$/.test(input.agent_type || '') && !isTestPath(relative)) {
   );
 }
 
-const taskFile = activeTask(projectDir);
+if (/^\.dev-flow\/.*\.(json|reviews)$/.test(relative)) {
+  decide('deny', `thalia-dev-flow: ${relative} is a record that only the dev-flow commands write.`);
+}
+
 const inProject = !/^\.\.(\/|$)/.test(relative) && !path.isAbsolute(relative);
+const taskFile = activeTask(projectDir);
+if (inProject && activeBuild(projectDir)) {
+  const decision = decideEdit(projectDir, relative);
+  decide(decision.permission, `thalia-dev-flow: ${decision.reason}`);
+}
+
 if (taskFile && inProject && !relative.startsWith('.dev-flow/') && isOutsidePlan(readPlan(taskFile), relative)) {
   const task = path.relative(projectDir, taskFile);
   decide(

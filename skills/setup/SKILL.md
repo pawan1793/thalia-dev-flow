@@ -15,7 +15,7 @@ Prepare this project for dev-flow. Change no product code. Never open an env fil
 
 Read `CLAUDE.md`, `.claude/settings.json`, any files in `.claude/rules/`, and the README. What they already say stays. You add to these files; you never replace them.
 
-If `CLAUDE.md` already has every section of the [template](../../templates/CLAUDE.md) and `.claude/settings.json` already has the [settings template](../../templates/settings.json), only look for gaps: a TODO that is left, a command that no longer exists in the project, a missing setting. Report those, propose the fix for each, and go to step 5. If there are none, say so and stop.
+If `CLAUDE.md` already has every section of the [template](../../templates/CLAUDE.md) and `.claude/settings.json` already has the [settings template](../../templates/settings.json), only look for gaps: a TODO that is left, a command that no longer exists in the project, a missing setting, `ask` rules for `git commit` or `git push`. Report those, propose the fix for each, and go to step 5. If there are none, say so and stop.
 
 ## 2. Find the facts
 
@@ -33,7 +33,7 @@ In one batch, ask only what the project does not show. Usually: where the test l
 Show both files as they would be after the change, marking what is new:
 
 - `CLAUDE.md`, following the template's sections. Keep it short: only what cannot be found by reading the repository. Give the files behind each convention in the chat, not in `CLAUDE.md`.
-- `.claude/settings.json`, merged with the settings template. Keep every existing key and value. If one conflicts with the template, show both and ask. Under `permissions.allow`, add the lines for the commands found in step 2, following the table in the [team guide](../../docs/dev-flow.md). Allow test, lint and type-check commands only, and never `dev-flow-run *` on its own.
+- `.claude/settings.json`, merged with the settings template. Keep every existing key and value. If one conflicts with the template, show both and ask. Under `permissions.allow`, add the lines for the commands found in step 2, following the table in the [team guide](../../docs/dev-flow.md). Allow test, lint and type-check commands only, and never `dev-flow-run *` on its own. If the project has `ask` rules for `git commit` or `git push`, say that the plugin's hook already guards both and that these rules make `build` prompt at the end; removing them is the developer's choice.
 
 Then stop and wait for approval.
 

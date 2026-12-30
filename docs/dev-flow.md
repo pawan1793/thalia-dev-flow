@@ -2,6 +2,11 @@
 
 Type one request and get a tested, reviewed commit. dev-flow researches the change, plans it with you, writes it, tests it, reviews it and commits it. It stops for your approval twice: before it edits code, and before it commits.
 
+There are two ways to run a request:
+
+- **`dev-flow`** works with you: you approve the plan, then the finished change.
+- **`build`** works on its own: you approve once, before any code, and get a draft pull request.
+
 ## Install (once per developer)
 
 You need Claude Code, git, Node 18 or later, and Chrome for browser testing.
@@ -18,7 +23,7 @@ Run `/thalia-dev-flow:setup` in the project. It finds the commands and conventio
 To do it by hand instead:
 
 1. Copy `templates/CLAUDE.md` to the project root as `CLAUDE.md` and fill in every TODO. If the project already has one, merge the sections in. The commands, the test-login location and the main user journey matter most.
-2. Merge `templates/settings.json` into the project's `.claude/settings.json`. It sets the model to `opus` for both planning and coding, asks before commit and push, and blocks env files.
+2. Merge `templates/settings.json` into the project's `.claude/settings.json`. It sets the model to `opus` for both planning and coding, and blocks env files. The plugin itself asks before commit and push, so leave `ask` rules for those out: they would also stop a `build` at the end.
 3. Add the project's safe test and lint commands to `permissions.allow` so they run without a prompt. Examples:
 
 | Stack | Lines to add |
@@ -36,6 +41,8 @@ dev-flow records its baseline, lint, type-check and test runs by wrapping them i
 |---|---|
 | `/thalia-dev-flow:dev-flow <request>` | Start a task. Add the intrackr ticket ID if there is one. |
 | `/thalia-dev-flow:dev-flow resume` | Continue the saved task, or start the next part of a large request. It always asks again before committing. |
+| `/thalia-dev-flow:build <request>` | Build it from request to draft PR with one approval. |
+| `/thalia-dev-flow:build resume` | Continue the build at its first closed gate. |
 | `/thalia-dev-flow:setup` | Prepare a project, or check that its setup is still right. |
 | `/thalia-dev-flow:research <question>` | Research the codebase and official docs, without changing code. |
 
@@ -56,6 +63,24 @@ dev-flow records its baseline, lint, type-check and test runs by wrapping them i
 A **quick** task (obvious, 1-2 files, normal risk) skips stages 1, 2, the baseline and the agents. Tests come before the code for a bug and for a feature on the full path; a refactor relies on the tests that exist. A **large** task is split into parts that can ship on their own. The split is saved, only the first part is done, and `resume` offers the next one. A **high-risk** task (auth, payments, personal data, database schema, public APIs, infrastructure) gets extra checks and rollback steps. Any developer may approve one, including its author, after confirming each checklist item at stage 6.
 
 dev-flow stops and asks after 3 failed attempts, a scope change, a new dependency, any data deletion, or conflicting requirements.
+
+## What a build does
+
+| Gate | Opens when |
+|---|---|
+| 1 Spec | The brief has testable criteria, edge cases and what is out of scope |
+| D Design | For a change users see: a clickable HTML mockup exists and the design reviewer passed it as it now is |
+| 2 Plan | Every criterion has a test, the files and commands are listed, and **you approved** |
+| 3 Tests | The tests were recorded failing before the code was written, and pass on the current files |
+| 3.5 Review | The reviewer, the tester and, for a change users see, qa passed, and nothing has changed since |
+| 4 Ship | Lint and types pass, `dev-flow-check` has nothing left that needs you, and the branch is the planned one, not `main` |
+
+- **Your approval is the permission prompt** for `dev-flow-gate approve`. It lists the request, the risk, the criteria, the files and the commands. Check the risk: `normal` means it ships without asking again. If the brief, design, files or commands change later, you are asked again.
+- **After that it does not prompt** for edits to the planned files, for the listed commands, or for the final commit, push and draft PR when every gate is open. Your own `ask` and `deny` rules still apply.
+- **It stops for you** before the commit when the risk is high, and at any point for a new dependency, data deletion, a file outside the plan, conflicting requirements, a changed or weakened test, or a problem it could not solve in three attempts.
+- **It never** merges, force-pushes, commits on `main` or marks the PR ready.
+- It needs a clean working tree to start. `dev-flow-gate status` shows the gates at any time, and `dev-flow-gate finish` ends a build you no longer want.
+- Opening the PR needs the GitHub CLI, `gh`, signed in. Without it you get the pushed branch, the PR text and a link.
 
 ## What the plugin enforces
 
@@ -83,6 +108,7 @@ Only while dev-flow is running:
 |---|---|---|---|
 | researcher | Sonnet | Searches code and official docs | Edit anything, or put company code in a web search |
 | tester | Sonnet | Writes and runs tests; for a feature, writes the failing tests before the code | Edit anything but test files |
+| design-reviewer | Sonnet | Checks a mockup in the browser against the brief and the project's design system | Edit anything |
 | reviewer | Opus | Reviews the diff against the brief, `CLAUDE.md` and `.claude/rules/`, rechecks the fixes, and lists what it set aside | Edit anything |
 | qa | Sonnet | Uses the running app in a browser | Edit code, or open anything but a local or listed non-production URL |
 
@@ -94,6 +120,8 @@ To change an agent's model, edit the `model:` line in `agents/<name>.md`. A resu
 - Browser testing covers web pages only. Mobile and desktop changes are listed for you to check by hand.
 - The mobile and desktop checklists have not been run on a real project yet. Their open items are marked TODO.
 - Test-first needs a test framework in the project. Without one, dev-flow says so in the plan.
+- One approval means that a request `build` misread is only seen in the draft PR. Read the assumptions before you approve, and the decisions listed in the PR.
+- The gates and prompts recognise commands and edit tools. They keep an honest run on track; they do not contain a script written to get around them.
 - The destructive-command prompt recognises common forms. It is a reminder, not a sandbox: a script or an unusual spelling can get past it.
 - The plan prompt covers Claude's edit tools. A file changed by a shell command shows up later, as a `scope` finding in `dev-flow-check`.
 - The test evidence compares files on disk. If you stage only part of the change, it still describes the whole of it.

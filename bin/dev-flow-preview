@@ -1,0 +1,51 @@
+#!/usr/bin/env node
+'use strict';
+
+const fs = require('fs');
+const http = require('http');
+const path = require('path');
+
+const TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.woff2': 'font/woff2',
+};
+
+const folder = path.join(process.cwd(), '.dev-flow', 'design');
+if (!fs.existsSync(folder)) {
+  console.error('dev-flow-preview: there is no .dev-flow/design/ here');
+  process.exit(2);
+}
+const root = fs.realpathSync(folder);
+
+function findFile(url) {
+  try {
+    const { pathname } = new URL(url, 'http://127.0.0.1');
+    const asked = path.join(root, decodeURIComponent(pathname));
+    const file = fs.realpathSync(asked.endsWith(path.sep) ? path.join(asked, 'index.html') : asked);
+    return file.startsWith(root + path.sep) && fs.statSync(file).isFile() ? file : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+const server = http.createServer((request, response) => {
+  const file = findFile(request.url);
+  if (!file) {
+    response.writeHead(404, { 'content-type': 'text/plain' }).end('not found\n');
+    return;
+  }
+  const type = TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream';
+  response.writeHead(200, { 'content-type': type, 'cache-control': 'no-store' }).end(fs.readFileSync(file));
+});
+
+server.listen(0, '127.0.0.1', () => {
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const pages = fs.readdirSync(root).filter((name) => fs.existsSync(path.join(root, name, 'index.html')));
+  console.log(pages.length > 0 ? pages.map((name) => `${base}/${name}/`).join('\n') : `${base}/`);
+});

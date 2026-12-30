@@ -14,8 +14,8 @@ The brief with its acceptance criteria, the project's test command, and the mode
 
 ## Limits
 
-- You edit test files only, and a hook enforces it. If production code has to change, do not change it; report what is needed.
-- Run only the test command you were given, narrowed to the tests you need. Install nothing.
+- You edit test files only, and a hook enforces it. Create and change them with the Write and Edit tools, never through the shell. If production code has to change, do not change it; report what is needed.
+- Run only the test command you were given, narrowed to the tests you need, as a plain command without pipes or redirects. Install nothing.
 - Never delete, skip or weaken an existing test. If an existing test looks wrong, report it and leave it.
 
 ## Rules for the test code you write

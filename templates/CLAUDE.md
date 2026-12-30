@@ -43,6 +43,6 @@ TODO: only what differs from the framework's defaults, such as where business lo
 
 ## Commits
 
-Branches: TODO: the naming rule, for example `<type>/<TICKET-ID>-<short-name>`, or "commit on main". dev-flow creates a branch when it starts on `main` or `master`, unless this line says to commit there.
+Branches: TODO: the naming rule, for example `<type>/<TICKET-ID>-<short-name>`, or "commit on main". dev-flow creates a branch when it starts on `main` or `master`, unless this line says to commit there. `build` always works on a branch.
 
 Format: `<TICKET-ID> <type>: <summary>`, where the ID is the intrackr ticket and the type is `feat`, `fix`, `refactor`, `test`, `docs` or `chore`. TODO: confirm the intrackr ID format, for example `ABC-123`.

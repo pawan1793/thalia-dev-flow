@@ -1,5 +1,5 @@
 {
-  "description": "thalia-dev-flow: confirm commits, pushes, destructive commands and edits outside the approved plan, keep env files off limits, keep the tester agent to test files, format edited files with the project's own formatter, and point back at the active task after a compaction.",
+  "description": "thalia-dev-flow: confirm commits, pushes, destructive commands and edits outside the approved plan, keep env files off limits, keep the tester agent to test files, format edited files with the project's own formatter, record agent results and check the gates of a build, and point back at the active task after a compaction.",
   "hooks": {
     "SessionStart": [
       {
@@ -13,9 +13,21 @@
         ]
       }
     ],
+    "SubagentStop": [
+      {
+        "matcher": "^thalia-dev-flow:",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/agent-result.js\"",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
     "PreToolUse": [
       {
-        "matcher": "Bash|Read|Grep|Edit|Write|NotebookEdit",
+        "matcher": "Bash|Read|Grep|Edit|Write|NotebookEdit|mcp__plugin_thalia-dev-flow_playwright__.*",
         "hooks": [
           {
             "type": "command",
