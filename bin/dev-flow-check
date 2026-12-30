@@ -5,6 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
 const { LOCKFILE, GENERATED, isEnvFile, isTestPath, activeTask } = require('../lib/paths');
+const { readPlan, isOutsidePlan } = require('../lib/plan');
 const { readEvidence, describeEvidence } = require('../lib/evidence');
 const { snapshotTree } = require('../lib/snapshot');
 
@@ -14,6 +15,8 @@ const FULL_MAX_LINES = 600;
 
 const MANIFEST =
   /(^|\/)(package\.json|composer\.json|requirements[^/]*\.txt|pyproject\.toml|Pipfile|Podfile|Gemfile|go\.mod|Cargo\.toml|build\.gradle(\.kts)?|Package\.swift|pubspec\.yaml)$/;
+const PACKAGE_LOCKFILE = /(^|\/)(package-lock\.json|pnpm-lock\.yaml|yarn\.lock)$/;
+const PUBLIC_REGISTRIES = ['registry.npmjs.org', 'registry.yarnpkg.com'];
 const ASSERTION = /assert|expect\s*\(|\bshould\b/i;
 
 const LINE_RULES = [
@@ -58,6 +61,11 @@ const LINE_RULES = [
     tag: 'skipped-test',
     pattern:
       /\b(describe|it|test|context)\.(skip|only|todo)\s*\(|\b(xit|xdescribe|xtest|fit|fdescribe)\s*\(|markTest(Skipped|Incomplete)|->(skip|todo)\(|@pytest\.mark\.(skip|xfail)|pytest\.skip\(|@unittest\.skip|@Ignore\b|@Disabled\b|XCTSkip/,
+  },
+  {
+    tag: 'dependency',
+    files: /(^|\/)(package|composer)\.json$/,
+    pattern: /"(?!php"|ext-|lib-)[^"]+"\s*:\s*"(latest|\*|dev-[^"]+|(git(\+\w+)?|github|gitlab|bitbucket):[^"]+)"/,
   },
   {
     tag: 'error-handling',
@@ -176,20 +184,16 @@ function changedLineCounts(...extra) {
   return counts;
 }
 
-function readPlan(planFile) {
-  const plan = { files: [], size: undefined };
-  let inFiles = false;
-  for (const line of fs.readFileSync(planFile, 'utf8').split('\n')) {
-    const size = /^Size:\s*(\w+)/i.exec(line);
-    if (size) plan.size = size[1].toLowerCase();
-    if (line.startsWith('## ')) {
-      inFiles = /^## files\b/i.test(line);
-    } else if (inFiles) {
-      const entry = /^\s*[-*]\s+`?([^`\s]+)`?/.exec(line);
-      if (entry) plan.files.push(entry[1].replace(/^\.\//, ''));
-    }
-  }
-  return plan;
+function downloadHosts(lockfile) {
+  const pattern = /\b(?:resolved|tarball|resolution)"?:?\s[^\n]*?\b[a-z+]+:\/\/(?:[^@/\s]+@)?([^/\s:"']+)/g;
+  return [...lockfile.matchAll(pattern)].map((match) => match[1]);
+}
+
+function newDownloadHosts(file) {
+  const before = succeeds('cat-file', '-e', `${base}:./${file}`) ? git('show', `${base}:./${file}`) : '';
+  const after = staged ? git('show', `:./${file}`) : fs.readFileSync(file, 'utf8');
+  const known = new Set([...PUBLIC_REGISTRIES, ...downloadHosts(before)]);
+  return new Set(downloadHosts(after).filter((host) => !known.has(host)));
 }
 
 function swallowsError(previous, current) {
@@ -218,13 +222,13 @@ function report(tag, file, detail, line) {
 }
 
 for (const { path: file, status } of files) {
-  const planned = plan.files.some((entry) => entry === file || (entry.endsWith('/') && file.startsWith(entry)));
-  if (plan.files.length > 0 && !planned && !isTestPath(file) && !LOCKFILE.test(file)) {
-    report('scope', file, "not in the plan's Files list");
-  }
+  if (isOutsidePlan(plan, file)) report('scope', file, "not in the plan's Files list");
   if (isEnvFile(path.basename(file))) report('secret', file, 'env file is part of the change');
   if (MANIFEST.test(file)) report('dependency', file, 'manifest changed; a new dependency needs developer approval');
   if (LOCKFILE.test(file)) report('dependency', file, 'lockfile changed');
+  if (PACKAGE_LOCKFILE.test(file) && status !== 'D') {
+    for (const host of newDownloadHosts(file)) report('dependency', file, `packages now download from a new host, ${host}`);
+  }
   if (isTestPath(file) && status === 'D') report('tests', file, 'existing test file deleted');
   if (isTestPath(file) && status === 'M') {
     const gone = removed.filter((entry) => entry.file === file && entry.text.trim() !== '');

@@ -4,9 +4,10 @@
 const fs = require('fs');
 const path = require('path');
 const { spawnSync } = require('child_process');
-const { isEnvFile, isTestPath } = require('../lib/paths');
-
-const GIT_OPTIONS_WITH_VALUE = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace']);
+const { isEnvFile, isTestPath, activeTask } = require('../lib/paths');
+const { readPlan, isOutsidePlan } = require('../lib/plan');
+const { gitCall } = require('../lib/shell');
+const { destructiveActions } = require('../lib/destructive');
 
 function decide(permissionDecision, permissionDecisionReason) {
   process.stdout.write(
@@ -27,22 +28,15 @@ function envFilesNamed(command) {
   return names;
 }
 
-function gitSubcommands(command) {
-  const subcommands = [];
-  for (const segment of command.split(/[;|&\n(){}`]/)) {
-    const tokens = segment.trim().split(/\s+/);
-    let index = tokens.findIndex((token) => token === 'git' || token.endsWith('/git'));
-    if (index < 0) continue;
-    for (index += 1; index < tokens.length; index += 1) {
-      if (GIT_OPTIONS_WITH_VALUE.has(tokens[index])) {
-        index += 1;
-      } else if (!tokens[index].startsWith('-')) {
-        subcommands.push(tokens[index]);
-        break;
-      }
-    }
-  }
-  return subcommands;
+function gitCalls(command) {
+  return command
+    .split(/[;|&\n(){}`]/)
+    .map((segment) => gitCall(segment.trim().split(/\s+/)))
+    .filter(Boolean);
+}
+
+function isForced(push) {
+  return push.args.some((arg) => /^(--force|-[a-zA-Z]*f|\+)/.test(arg));
 }
 
 function branchNote(projectDir) {
@@ -74,15 +68,19 @@ if (tool === 'Bash') {
       `thalia-dev-flow: this command names ${envFiles.join(', ')}. Env files are off limits; ask the developer to run it.`,
     );
   }
-  const subcommands = gitSubcommands(command);
-  if (subcommands.includes('commit')) {
+  const reasons = destructiveActions(command).map((action) => `confirm this command: it ${action}.`);
+  const calls = gitCalls(command);
+  const pushes = calls.filter((call) => call.subcommand === 'push');
+  if (pushes.length > 0) {
+    const forced = pushes.some(isForced) ? ' It is a force push and can overwrite commits on the remote.' : '';
+    reasons.push(`confirm this push.${forced}`);
+  }
+  if (calls.some((call) => call.subcommand === 'commit')) {
     const active = fs.existsSync(path.join(projectDir, '.dev-flow', 'active'));
     const details = active ? branchNote(projectDir) + stagedCheck(projectDir) : '';
-    decide('ask', `thalia-dev-flow: confirm this commit.${details}`);
+    reasons.push(`confirm this commit.${details}`);
   }
-  if (subcommands.includes('push')) {
-    decide('ask', 'thalia-dev-flow: confirm this push.');
-  }
+  if (reasons.length > 0) decide('ask', `thalia-dev-flow: ${reasons.join('\n')}`);
   process.exit(0);
 }
 
@@ -93,13 +91,22 @@ if (isEnvFile(path.basename(target))) {
   decide('deny', `thalia-dev-flow: ${path.basename(target)} is an env file and is off limits.`);
 }
 
-const isEdit = tool !== 'Read' && tool !== 'Grep';
-if (isEdit && /(^|:)tester$/.test(input.agent_type || '')) {
-  const relative = path.relative(projectDir, path.resolve(projectDir, target));
-  if (!isTestPath(relative)) {
-    decide(
-      'deny',
-      `thalia-dev-flow: the tester agent edits test files only, and ${relative} is not one. Report the change that is needed instead.`,
-    );
-  }
+if (tool === 'Read' || tool === 'Grep') process.exit(0);
+
+const relative = path.relative(projectDir, path.resolve(projectDir, target)).split(path.sep).join('/');
+if (/(^|:)tester$/.test(input.agent_type || '') && !isTestPath(relative)) {
+  decide(
+    'deny',
+    `thalia-dev-flow: the tester agent edits test files only, and ${relative} is not one. Report the change that is needed instead.`,
+  );
+}
+
+const taskFile = activeTask(projectDir);
+const inProject = !/^\.\.(\/|$)/.test(relative) && !path.isAbsolute(relative);
+if (taskFile && inProject && !relative.startsWith('.dev-flow/') && isOutsidePlan(readPlan(taskFile), relative)) {
+  const task = path.relative(projectDir, taskFile);
+  decide(
+    'ask',
+    `thalia-dev-flow: ${relative} is not in the approved plan (${task}). If the developer approves it, add it to the Files list there. If that task is finished, delete .dev-flow/active.`,
+  );
 }

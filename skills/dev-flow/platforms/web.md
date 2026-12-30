@@ -40,7 +40,7 @@ These are the flows the team tests by hand most. Run the ones the change can aff
 
 A change is front-end when it touches anything the browser loads: views or templates, components, CSS, client-side JavaScript or TypeScript, images or fonts. For such a change:
 
-1. In the same qa run as the flows, give the qa agent each page the change affects and ask it to measure Web Vitals there.
+1. In the same qa run as the flows, give the qa agent each page the change affects and ask it to do its screen checks and measure Web Vitals there.
 2. Hold each page to these limits, which are the "good" thresholds for Core Web Vitals:
 
    | Metric | What it measures | Limit |
@@ -63,6 +63,8 @@ Usual causes: for LCP, a large unoptimised image, render-blocking scripts or sty
 
 ## Web points for the plan and the review
 
+- For each new or changed screen, the plan says what the user sees when it is empty, loading, failed and successful. A state that cannot occur is left out, with the reason.
+- A changed screen works at 375 px wide.
 - Every new route or endpoint checks authorisation on the server and validates its input.
 - Forms that change data are protected against cross-site request forgery in the way the framework already does it.
 - Nothing secret reaches the browser bundle.

@@ -114,3 +114,105 @@ test('commit prompt names the branch on main or master while a flow is active', 
 
   fs.rmSync(project, { recursive: true });
 });
+
+test('destructive commands ask and say what they would do', () => {
+  const cases = {
+    'rm -rf storage': 'deletes storage',
+    'rm -r ./uploads dist': 'uploads, dist',
+    'sudo -n rm -fr /var/data': 'deletes /var/data',
+    'cd api && rm --recursive data': 'deletes data',
+    'ls | xargs rm -rf': 'deletes files',
+    'find . -name cache -exec rm -rf {} +': 'everything inside',
+    'bash -c "rm -rf data"': 'deletes data',
+    'git reset --hard HEAD~1': 'reset --hard',
+    'git -C api clean -fd': 'untracked files',
+    'git branch -D old': 'not merged',
+    'git branch --delete --force old': 'not merged',
+    'git stash drop': 'stash drop',
+    'git stash clear': 'stash clear',
+    'php artisan migrate:fresh --seed': 'migrate:fresh',
+    './vendor/bin/sail artisan migrate:refresh': 'migrate:refresh',
+    'php artisan migrate:reset': 'migrate:reset',
+    'dev-flow-run tests -- php artisan db:wipe': 'db:wipe',
+    'npx prisma migrate reset': 'prisma migrate reset',
+    'bin/rails db:drop': 'db:drop',
+    'bundle exec rake db:reset': 'db:reset',
+    'python manage.py flush --noinput': 'manage.py flush',
+    'psql app -c "DROP TABLE users"': 'SQL DROP',
+    'mysql app -e "truncate table users"': 'SQL TRUNCATE',
+    'echo "delete from users; select 1 where 1" | sqlite3 app.db': 'DELETE without WHERE',
+    'psql app <<SQL\nDROP SCHEMA public;\nSQL': 'SQL DROP',
+    'docker compose -f dev.yml down -v': 'volumes',
+    'docker-compose down --volumes': 'volumes',
+    'docker volume rm db': 'volume rm',
+    'docker system prune -af': 'system prune',
+    'terraform destroy': 'terraform destroy',
+  };
+  for (const [command, expected] of Object.entries(cases)) {
+    const decision = runGuard({ tool_name: 'Bash', tool_input: { command } });
+    assert.strictEqual(decision.permissionDecision, 'ask', command);
+    assert.ok(decision.permissionDecisionReason.includes(expected), decision.permissionDecisionReason);
+  }
+});
+
+test('commands that only look destructive pass through', () => {
+  for (const command of [
+    'rm old.txt',
+    'rm -rf node_modules packages/a/dist ./build/ .next coverage',
+    'rm -rf dist > /dev/null 2>&1',
+    'git rm -r old',
+    'git reset HEAD~1',
+    'git clean -nfd',
+    'git branch -d merged',
+    'git stash list',
+    'grep -r "DROP TABLE" migrations',
+    'grep -rn "rm -rf" scripts',
+    'cat > notes.md <<EOF\nrm -rf data\nEOF',
+    'php artisan migrate',
+    'php artisan migrate:fresh --env=testing',
+    'npx prisma migrate dev',
+    'bin/rails db:migrate',
+    'psql app -c "delete from users where id = 1"',
+    'docker compose down --remove-orphans',
+    'terraform plan',
+  ]) {
+    assert.strictEqual(bash(command), 'none', command);
+  }
+});
+
+test('a force push is named, and one prompt covers every reason', () => {
+  const reason = (command) => runGuard({ tool_name: 'Bash', tool_input: { command } }).permissionDecisionReason;
+  for (const command of ['git push --force', 'git push -f origin x', 'git push --force-with-lease', 'git push origin +x']) {
+    assert.match(reason(command), /force push/, command);
+  }
+  assert.doesNotMatch(reason('git push --follow-tags origin fix'), /force push/);
+  const both = reason('git reset --hard && git commit -m x && git push');
+  assert.match(both, /reset --hard/);
+  assert.match(both, /confirm this push/);
+  assert.match(both, /confirm this commit/);
+});
+
+test('an edit outside the approved plan asks while a flow is active', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dev-flow-guard-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const edit = (file, tool = 'Edit') =>
+    runGuard({ tool_name: tool, tool_input: { file_path: path.join(dir, file) } }, dir);
+  const plan = (files) => fs.writeFileSync(path.join(dir, '.dev-flow', 'login.md'), `# login\n\n## Files\n${files}\n## Log\n`);
+  fs.mkdirSync(path.join(dir, '.dev-flow'));
+  plan('- src/login.js\n- src/auth/\n');
+
+  assert.strictEqual(edit('src/other.js').permissionDecision, 'none');
+
+  fs.writeFileSync(path.join(dir, '.dev-flow', 'active'), '.dev-flow/login.md');
+  const outside = edit('src/other.js');
+  assert.strictEqual(outside.permissionDecision, 'ask');
+  assert.match(outside.permissionDecisionReason, /src\/other\.js is not in the approved plan \(\.dev-flow\/login\.md\)/);
+  assert.strictEqual(edit('src/other.js', 'Write').permissionDecision, 'ask');
+  for (const file of ['src/login.js', 'src/auth/token.js', 'tests/login.test.js', 'package-lock.json', '.dev-flow/login.md', '../notes.md']) {
+    assert.strictEqual(edit(file).permissionDecision, 'none', file);
+  }
+  assert.strictEqual(edit('src/other.js', 'Read').permissionDecision, 'none');
+
+  plan('');
+  assert.strictEqual(edit('src/other.js').permissionDecision, 'none');
+});

@@ -139,6 +139,56 @@ test('manifest changes and whitespace-only changes are reported', () => {
   assert.match(output, /\[whitespace\] src\/legacy\.js: 2 changed line\(s\) differ only in whitespace/);
 });
 
+test('versions that can change on their own are reported', () => {
+  write(
+    'package.json',
+    [
+      '{',
+      '  "name": "sample",',
+      '  "homepage": "https://example.com",',
+      '  "dependencies": {',
+      '    "a": "latest",',
+      '    "b": "*",',
+      '    "c": "github:someone/c",',
+      '    "d": "git+ssh://git@example.com/d.git",',
+      '    "e": "^1.2.0"',
+      '  }',
+      '}',
+      '',
+    ].join('\n'),
+  );
+  write('composer.json', '{\n  "require": {\n    "php": "*",\n    "ext-json": "*",\n    "x/y": "dev-main"\n  }\n}\n');
+  const { output } = runCheck();
+  const lines = [...output.matchAll(/\[dependency\] (\S+):(\d+):/g)].map((match) => `${match[1]}:${match[2]}`);
+  assert.deepStrictEqual(lines, ['package.json:5', 'package.json:6', 'package.json:7', 'package.json:8', 'composer.json:5']);
+});
+
+test('a lockfile that downloads from a new host is reported, known hosts are not', () => {
+  const lock = (...urls) =>
+    `${JSON.stringify({ packages: Object.fromEntries(urls.map((url, index) => [`p${index}`, { resolved: url }])) }, null, 2)}\n`;
+  const known = ['https://registry.npmjs.org/a/-/a-1.0.0.tgz', 'https://npm.internal.example/b/-/b-1.0.0.tgz'];
+  write('package-lock.json', lock(known[1]));
+  git('add', '.');
+  git('commit', '-q', '-m', 'lockfile');
+
+  write('package-lock.json', lock(...known));
+  assert.doesNotMatch(runCheck().output, /new host/);
+
+  write('package-lock.json', lock(...known, 'git+ssh://git@evil.example/c.git'));
+  write('yarn.lock', 'a@^1.0.0:\n  resolved "https://registry.yarnpkg.com/a/-/a-1.0.0.tgz#abc"\nb@1:\n  resolved "https://cdn.example/b.tgz"\n');
+  write('pnpm-lock.yaml', 'packages:\n  c@1.0.0:\n    resolution: {integrity: sha512-x, tarball: https://tar.example/c.tgz}\n');
+  const expected = ['package-lock.json: evil.example', 'pnpm-lock.yaml: tar.example', 'yarn.lock: cdn.example'];
+  const reported = (output) =>
+    [...output.matchAll(/\[dependency\] (\S+): packages now download from a new host, (\S+)/g)].map((match) => `${match[1]}: ${match[2]}`);
+  assert.deepStrictEqual(reported(runCheck().output).sort(), expected);
+
+  git('add', '.');
+  assert.deepStrictEqual(reported(runCheck('--staged').output).sort(), expected);
+
+  fs.rmSync(path.join(project, 'package-lock.json'));
+  assert.strictEqual(runCheck().status, 1);
+});
+
 test('files outside the plan are reported, tests are exempt', () => {
   write('.dev-flow/task.md', '# task\nSize: full\n\n## Files\n- `src/app.js`\n- docs/\n\n## Log\n- src/ignored.js\n');
   write('.dev-flow/active', '.dev-flow/task.md\n');
