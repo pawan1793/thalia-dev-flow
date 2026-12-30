@@ -6,15 +6,30 @@ Read only the section the task needs.
 
 In stages 1 and 2, trace the likely cause by reading the code. The plan states the reproduction steps and the suspected cause.
 
-After the plan is approved, work in this order. It replaces the start of stage 3.
+After the plan is approved and stage 3 has set up the branch, the progress file and the baseline, work in this order.
 
 1. **Reproduce.** Write down the steps, what happens and what should happen. If you cannot reproduce it, or the cause turns out to differ from the plan, stop and ask the developer; do not guess at a fix.
 2. **Failing test first.** Before changing any product code, run `thalia-dev-flow:tester` in `reproduce` mode. On the quick path, write the test yourself. The test must fail because of the bug.
-3. **Root cause.** State the cause in one sentence in the progress file. Fix the cause, not the symptom: no special case for the failing input, no retry or fallback that hides it.
+3. **Root cause.** Trace the wrong value back to the place where it first becomes wrong. When the path crosses several components, log what enters and leaves each one, run once to see where it breaks, and remove the logging afterwards. State the cause in one sentence in the progress file. Fix the cause, not the symptom: no special case for the failing input, no retry or fallback that hides it.
 4. **Same mistake elsewhere.** Search for the same pattern in the codebase. List what you find for the developer. Fixing it is a scope change.
 5. **Retest.** The reproducing test passes without having been edited, and the tests around the change still pass.
 
 The acceptance criteria for a bug are: the reproduction steps now give the expected result, and the new test guards against it coming back.
+
+## Test first
+
+For a feature on the full path. It does not apply to a quick task, to a refactor (the existing tests are the guard, and they stay as they are), or to a criterion only a browser can check, which qa covers at stage 4. Bugs follow the Bug section.
+
+The plan names what the tests will call: each function, route or command, with what goes in and what comes out. Without those names the tester has to guess.
+
+After the plan is approved and stage 3 has set up the branch, the progress file and the baseline, work in this order.
+
+1. **Failing tests.** Run `thalia-dev-flow:tester` in `spec` mode, with the brief, the names from the plan and the test command. Its report must show each test failing because the behaviour is missing.
+2. **Code.** Write the smallest code that makes those tests pass, and run them as you go.
+3. **A test that looks wrong.** Do not edit it, and do not write code to suit it. Send it back to the tester with the reason, and note it under Decisions.
+4. **Gaps.** At stage 4 the tester runs in `verify` mode as usual and adds tests for whatever the first set missed.
+
+If the project has no test framework, test-first cannot run. Say so in the plan. Proposing a framework is a new dependency.
 
 ## High risk
 

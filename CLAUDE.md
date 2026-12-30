@@ -20,8 +20,8 @@ There is no formatter or linter in this repository. Match the surrounding code.
 
 - `skills/dev-flow/SKILL.md` is the workflow. `checklists.md` and `platforms/*.md` are read only when a task needs them.
 - `agents/*.md` are the four subagents. The `model:` line in each sets its model.
-- `hooks/guard.js` confirms commits and pushes, blocks env files and keeps the tester to test files. `hooks/format.js` runs the host project's formatter.
-- `bin/dev-flow-check` is the mechanical quality check. `lib/paths.js` holds the path rules it shares with the guard.
+- `hooks/guard.js` confirms commits and pushes, blocks env files and keeps the tester to test files. `hooks/format.js` runs the host project's formatter. `hooks/context.js` points Claude back at the active task after a compaction, and prints nothing when there is none.
+- `bin/dev-flow-check` is the mechanical quality check. `bin/dev-flow-diff` builds the reviewer's diff file. `bin/dev-flow-run` runs a lint or test command and records the result. `lib/` holds what they share with the hooks: path rules, the working-tree snapshot and the evidence record.
 - `templates/` holds the files each project copies. `docs/dev-flow.md` is the team guide.
 
 ## Conventions

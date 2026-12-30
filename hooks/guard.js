@@ -45,8 +45,13 @@ function gitSubcommands(command) {
   return subcommands;
 }
 
+function branchNote(projectDir) {
+  const result = spawnSync('git', ['branch', '--show-current'], { cwd: projectDir, encoding: 'utf8' });
+  const branch = (result.stdout || '').trim();
+  return branch === 'main' || branch === 'master' ? ` This commit goes on ${branch}.` : '';
+}
+
 function stagedCheck(projectDir) {
-  if (!fs.existsSync(path.join(projectDir, '.dev-flow', 'active'))) return '';
   const result = spawnSync(process.execPath, [path.join(__dirname, '..', 'bin', 'dev-flow-check'), '--staged'], {
     cwd: projectDir,
     encoding: 'utf8',
@@ -71,7 +76,9 @@ if (tool === 'Bash') {
   }
   const subcommands = gitSubcommands(command);
   if (subcommands.includes('commit')) {
-    decide('ask', `thalia-dev-flow: confirm this commit.${stagedCheck(projectDir)}`);
+    const active = fs.existsSync(path.join(projectDir, '.dev-flow', 'active'));
+    const details = active ? branchNote(projectDir) + stagedCheck(projectDir) : '';
+    decide('ask', `thalia-dev-flow: confirm this commit.${details}`);
   }
   if (subcommands.includes('push')) {
     decide('ask', 'thalia-dev-flow: confirm this push.');

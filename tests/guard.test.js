@@ -96,3 +96,21 @@ test('commit prompt carries the quality check only while a flow is active', () =
 
   fs.rmSync(project, { recursive: true });
 });
+
+test('commit prompt names the branch on main or master while a flow is active', () => {
+  const project = fs.mkdtempSync(path.join(os.tmpdir(), 'guard-test-'));
+  execFileSync('git', ['init', '-q'], { cwd: project });
+  execFileSync('git', ['symbolic-ref', 'HEAD', 'refs/heads/main'], { cwd: project });
+  const commit = { tool_name: 'Bash', tool_input: { command: 'git commit -m x' } };
+
+  assert.doesNotMatch(runGuard(commit, project).permissionDecisionReason, /goes on/);
+
+  fs.mkdirSync(path.join(project, '.dev-flow'));
+  fs.writeFileSync(path.join(project, '.dev-flow', 'active'), '');
+  assert.match(runGuard(commit, project).permissionDecisionReason, /This commit goes on main\./);
+
+  execFileSync('git', ['symbolic-ref', 'HEAD', 'refs/heads/feat/login'], { cwd: project });
+  assert.doesNotMatch(runGuard(commit, project).permissionDecisionReason, /goes on/);
+
+  fs.rmSync(project, { recursive: true });
+});

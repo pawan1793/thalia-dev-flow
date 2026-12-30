@@ -1,0 +1,51 @@
+#!/usr/bin/env node
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+const { spawnSync } = require('child_process');
+const { activeTask } = require('../lib/paths');
+const { LABELS, taskFilePath, recordEvidence } = require('../lib/evidence');
+const { snapshotTree } = require('../lib/snapshot');
+
+const TAIL_LINES = 20;
+
+const [label, separator, ...command] = process.argv.slice(2);
+if (!LABELS.includes(label) || separator !== '--' || command.length === 0) {
+  console.error(`usage: dev-flow-run <${LABELS.join('|')}> -- <command> [args...]`);
+  process.exit(2);
+}
+
+const cwd = process.cwd();
+const taskFile = activeTask(cwd);
+const shown = command.map((part) => (/[\s"'$&|;<>()]/.test(part) ? JSON.stringify(part) : part)).join(' ');
+
+if (!taskFile) {
+  const result = spawnSync(command[0], command.slice(1), { stdio: 'inherit', shell: process.platform === 'win32' });
+  if (result.error) console.error(`dev-flow-run: ${result.error.message}`);
+  console.log('dev-flow-run: no active dev-flow task, so nothing was recorded');
+  process.exit(result.error ? 127 : (result.status ?? 1));
+}
+
+const logFile = taskFilePath(taskFile, `${label}.log`);
+const log = fs.openSync(logFile, 'w');
+const result = spawnSync(command[0], command.slice(1), {
+  stdio: ['inherit', log, log],
+  shell: process.platform === 'win32',
+});
+fs.closeSync(log);
+if (result.error) fs.appendFileSync(logFile, `${result.error.message}\n`);
+const exit = result.error ? 127 : (result.status ?? 1);
+
+const output = fs.readFileSync(logFile, 'utf8').trimEnd().split('\n');
+console.log(output.slice(-TAIL_LINES).join('\n'));
+
+const time = new Date().toISOString();
+recordEvidence(taskFile, label, { command: shown, exit, time, tree: snapshotTree(cwd) });
+const progress = fs.readFileSync(taskFile, 'utf8');
+fs.appendFileSync(
+  taskFile,
+  `${progress.endsWith('\n') ? '' : '\n'}- ${time} ${label}: \`${shown}\` exit ${exit} (log: ${path.basename(logFile)})\n`,
+);
+console.log(`dev-flow-run: ${label} exit ${exit}; full output in ${path.relative(cwd, logFile)}`);
+process.exit(exit);

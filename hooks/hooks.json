@@ -1,6 +1,18 @@
 {
-  "description": "thalia-dev-flow: confirm commits and pushes, keep env files off limits, keep the tester agent to test files, and format edited files with the project's own formatter.",
+  "description": "thalia-dev-flow: confirm commits and pushes, keep env files off limits, keep the tester agent to test files, format edited files with the project's own formatter, and point back at the active task after a compaction.",
   "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/context.js\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
     "PreToolUse": [
       {
         "matcher": "Bash|Read|Grep|Edit|Write|NotebookEdit",

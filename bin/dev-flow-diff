@@ -1,0 +1,85 @@
+#!/usr/bin/env node
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+const { execFileSync } = require('child_process');
+const { LOCKFILE, GENERATED, activeTask } = require('../lib/paths');
+const { taskFilePath } = require('../lib/evidence');
+const { snapshotTree } = require('../lib/snapshot');
+
+const args = process.argv.slice(2);
+const fixes = args.includes('--fixes');
+const cwd = process.cwd();
+
+function fail(code, message) {
+  console.error(`dev-flow-diff: ${message}`);
+  process.exit(code);
+}
+
+function git(...gitArgs) {
+  return execFileSync('git', ['-c', 'core.quotePath=false', '--literal-pathspecs', ...gitArgs], {
+    cwd,
+    encoding: 'utf8',
+    maxBuffer: 256 * 1024 * 1024,
+    stdio: ['ignore', 'pipe', 'ignore'],
+  });
+}
+
+const taskFile = activeTask(cwd);
+if (!taskFile) fail(2, 'no active dev-flow task (.dev-flow/active is missing or points at no file)');
+
+const baseOption = args.indexOf('--base');
+const recorded = /^Base:\s*(\S+)/m.exec(fs.readFileSync(taskFile, 'utf8'));
+const base = baseOption >= 0 ? args[baseOption + 1] : recorded && recorded[1];
+if (!base) fail(2, 'the progress file has no Base: line; pass --base <commit>');
+try {
+  git('rev-parse', '--verify', '-q', `${base}^{commit}`);
+} catch {
+  fail(2, `${base} is not a commit in this repository`);
+}
+
+const reviewsFile = taskFilePath(taskFile, 'reviews');
+const earlier = fs.existsSync(reviewsFile) ? fs.readFileSync(reviewsFile, 'utf8').trim().split('\n') : [];
+if (fixes && earlier.length === 0) fail(2, 'no earlier review package; run dev-flow-diff without --fixes first');
+
+const tree = snapshotTree(cwd);
+const from = fixes ? earlier[earlier.length - 1] : base;
+const range = ['--relative', '--no-color', '--no-ext-diff', '-M', from, tree];
+
+const changes = git('diff', '--name-status', ...range)
+  .split('\n')
+  .filter(Boolean)
+  .map((line) => {
+    const [status, ...paths] = line.split('\t');
+    return { status: status[0], paths, path: paths[paths.length - 1] };
+  });
+if (changes.length === 0) fail(3, fixes ? 'nothing has changed since the last review package' : `nothing has changed since ${base}`);
+
+const leftOut = changes.filter((change) => LOCKFILE.test(change.path) || GENERATED.test(change.path));
+const shown = changes.filter((change) => !leftOut.includes(change));
+const added = changes.filter((change) => change.status === 'A');
+const list = (entries) => (entries.length > 0 ? entries.map((entry) => `- ${entry.path}`).join('\n') : 'none');
+
+const outFile = taskFilePath(taskFile, fixes ? 'fixes.diff' : 'diff');
+fs.writeFileSync(
+  outFile,
+  [
+    fixes ? '# Review package: changes since the last review package' : `# Review package: ${base} to the working tree`,
+    '',
+    '## Files changed',
+    git('diff', '--stat', ...range).trimEnd(),
+    '',
+    '## New files',
+    list(added),
+    '',
+    '## Changed but left out of the diff below (lockfiles and generated files)',
+    list(leftOut),
+    '',
+    '## Diff',
+    shown.length > 0 ? git('diff', '-U10', ...range, '--', ...shown.flatMap((change) => change.paths)) : '',
+  ].join('\n'),
+);
+fs.appendFileSync(reviewsFile, `${tree}\n`);
+
+console.log(`wrote ${path.relative(cwd, outFile)}: ${changes.length} file(s), ${fs.statSync(outFile).size} bytes`);

@@ -4,15 +4,14 @@
 const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
-const { isEnvFile, isTestPath } = require('../lib/paths');
+const { LOCKFILE, GENERATED, isEnvFile, isTestPath, activeTask } = require('../lib/paths');
+const { readEvidence, describeEvidence } = require('../lib/evidence');
+const { snapshotTree } = require('../lib/snapshot');
 
 const QUICK_MAX_FILES = 2;
 const FULL_MAX_FILES = 15;
 const FULL_MAX_LINES = 600;
 
-const LOCKFILE =
-  /(^|\/)(package-lock\.json|pnpm-lock\.yaml|yarn\.lock|composer\.lock|poetry\.lock|uv\.lock|Podfile\.lock|Gemfile\.lock|Cargo\.lock)$/;
-const GENERATED = /\.min\.(js|css)$|\.map$/;
 const MANIFEST =
   /(^|\/)(package\.json|composer\.json|requirements[^/]*\.txt|pyproject\.toml|Pipfile|Podfile|Gemfile|go\.mod|Cargo\.toml|build\.gradle(\.kts)?|Package\.swift|pubspec\.yaml)$/;
 const ASSERTION = /assert|expect\s*\(|\bshould\b/i;
@@ -71,8 +70,8 @@ const SECRET_RULES = [
   ['private key', /-----BEGIN [A-Z ]*PRIVATE KEY-----/],
   ['AWS access key', /\bAKIA[0-9A-Z]{16}\b/],
   ['API key', /\bsk-[A-Za-z0-9_-]{20,}|\b[sr]k_live_[0-9A-Za-z]{20,}|\bAIza[0-9A-Za-z_-]{35}\b/],
-  ['GitHub token', /\bgh[pousr]_[A-Za-z0-9]{36,}\b/],
-  ['Slack token', /\bxox[baprs]-[A-Za-z0-9-]{10,}/],
+  ['GitHub token', /\bgh[pousr]_[A-Za-z0-9]{36,}\b|\bgithub_pat_[A-Za-z0-9_]{40,}/],
+  ['Slack token', /\b(xox[abeoprs]|xapp)-[A-Za-z0-9-]{10,}/],
   ['Shopify token', /\bshp(at|ss|ca|pa)_[a-fA-F0-9]{32}\b/],
 ];
 const HARD_CODED_CREDENTIAL =
@@ -177,15 +176,6 @@ function changedLineCounts(...extra) {
   return counts;
 }
 
-function resolvePlanFile() {
-  const explicit = option('--plan');
-  if (explicit) return explicit;
-  const marker = path.join('.dev-flow', 'active');
-  if (!fs.existsSync(marker)) return undefined;
-  const recorded = fs.readFileSync(marker, 'utf8').trim();
-  return recorded && fs.existsSync(recorded) ? recorded : undefined;
-}
-
 function readPlan(planFile) {
   const plan = { files: [], size: undefined };
   let inFiles = false;
@@ -217,7 +207,8 @@ if (files.length === 0) {
 }
 
 const { added, removed } = diffLines(files);
-const planFile = resolvePlanFile();
+const activeFile = activeTask(process.cwd());
+const planFile = option('--plan') || activeFile;
 const plan = planFile ? readPlan(planFile) : { files: [], size: undefined };
 const size = option('--size') || plan.size;
 const findings = [];
@@ -279,7 +270,11 @@ if (size !== 'quick' && (sourceFiles.length > FULL_MAX_FILES || changedLines > F
   findings.push(`[size] ${sourceFiles.length} non-test files and ${changedLines} changed lines; propose a split`);
 }
 
+const evidence = activeFile ? describeEvidence(readEvidence(activeFile), snapshotTree(process.cwd())) : { lines: [], findings: [] };
+findings.push(...evidence.findings);
+
 findings.forEach((finding) => console.log(finding));
+evidence.lines.forEach((line) => console.log(line));
 if (plan.files.length === 0) console.log('note: scope check skipped (no Files list found)');
 const summary = `${files.length} file(s), +${added.length} -${removed.length}`;
 console.log(

@@ -8,7 +8,11 @@ const { afterEach, beforeEach, test } = require('node:test');
 const { execFileSync, spawnSync } = require('node:child_process');
 
 const check = path.join(__dirname, '..', 'bin', 'dev-flow-check');
+const run = path.join(__dirname, '..', 'bin', 'dev-flow-run');
 const FAKE_AWS_KEY = `AKIA${'ABCDEFGHIJKLMNOP'}`;
+const FAKE_GITHUB_PAT = `github_pat_${'A1b2C3d4E5'.repeat(4)}`;
+const FAKE_SLACK_APP_TOKEN = `xapp-${'1-A0123456789-abcdef'}`;
+const FAKE_SLACK_REFRESH_TOKEN = `xoxe-${'1-abcdefghij0123456789'}`;
 
 let project;
 
@@ -24,6 +28,10 @@ function write(name, content) {
 function runCheck(...args) {
   const result = spawnSync(process.execPath, [check, ...args], { cwd: project, encoding: 'utf8' });
   return { status: result.status, output: result.stdout };
+}
+
+function recordRun(label, script) {
+  spawnSync(process.execPath, [run, label, '--', process.execPath, '-e', script], { cwd: project });
 }
 
 beforeEach(() => {
@@ -93,6 +101,17 @@ test('secrets are reported without printing them', () => {
   assert.doesNotMatch(output, new RegExp(FAKE_AWS_KEY));
 });
 
+test('fine-grained GitHub tokens and newer Slack tokens are reported', () => {
+  write(
+    'src/config.js',
+    `const a = "${FAKE_GITHUB_PAT}";\nconst b = "${FAKE_SLACK_APP_TOKEN}";\nconst c = "${FAKE_SLACK_REFRESH_TOKEN}";\n`,
+  );
+  const { output } = runCheck();
+  assert.match(output, /\[secret\] src\/config\.js:1: looks like a GitHub token/);
+  assert.match(output, /\[secret\] src\/config\.js:2: looks like a Slack token/);
+  assert.match(output, /\[secret\] src\/config\.js:3: looks like a Slack token/);
+});
+
 test('weakened tests are reported', () => {
   write('tests/app.test.js', "test.skip('total', () => {\n  expect(total([1])).toBe(1);\n});\n");
   write('tests/extra.test.js', "test('extra', () => {\n  expect(1).toBe(1);\n});\n");
@@ -129,7 +148,47 @@ test('files outside the plan are reported, tests are exempt', () => {
   write('tests/other.test.js', "test('other', () => {\n  expect(1).toBe(1);\n});\n");
   const { output } = runCheck();
   assert.match(output, /\[scope\] src\/other\.js: not in the plan's Files list/);
-  assert.match(output, /FAIL \(1 finding\(s\)/);
+  assert.doesNotMatch(output, /\[scope\] (src\/app\.js|docs\/guide\.md|tests\/other\.test\.js)/);
+});
+
+test('an active task with no recorded test run is a finding', () => {
+  write('.dev-flow/task.md', '# task\n\n## Log\n');
+  write('.dev-flow/active', '.dev-flow/task.md\n');
+  write('src/app.js', 'function total(items) {\n  return items.filter(Boolean).length;\n}\n');
+  const { status, output } = runCheck();
+  assert.strictEqual(status, 1);
+  assert.match(output, /\[evidence\] tests: no run recorded/);
+});
+
+test('tests that passed on the current change clear the finding, until the code changes again', () => {
+  write('.dev-flow/task.md', '# task\n\n## Log\n');
+  write('.dev-flow/active', '.dev-flow/task.md\n');
+  write('src/app.js', 'function total(items) {\n  return items.filter(Boolean).length;\n}\n');
+  recordRun('tests', '');
+  const passed = runCheck();
+  assert.strictEqual(passed.status, 0, passed.output);
+  assert.match(passed.output, /evidence: tests passed on the current change/);
+
+  write('src/app.js', 'function total(items) {\n  return items.filter(Number).length;\n}\n');
+  const stale = runCheck();
+  assert.strictEqual(stale.status, 1);
+  assert.match(stale.output, /\[evidence\] tests: the code has changed since the tests last passed/);
+});
+
+test('a failed test run is a finding, a failed lint run is shown', () => {
+  write('.dev-flow/task.md', '# task\n\n## Log\n');
+  write('.dev-flow/active', '.dev-flow/task.md\n');
+  write('src/app.js', 'function total(items) {\n  return items.filter(Boolean).length;\n}\n');
+  recordRun('tests', 'process.exit(1)');
+  recordRun('lint', 'process.exit(2)');
+  const { output } = runCheck();
+  assert.match(output, /\[evidence\] tests: the last recorded run failed with exit 1/);
+  assert.match(output, /evidence: lint failed with exit 2/);
+});
+
+test('without an active task there is no evidence check', () => {
+  write('src/app.js', 'function total(items) {\n  return items.filter(Boolean).length;\n}\n');
+  assert.doesNotMatch(runCheck().output, /evidence/);
 });
 
 test('a quick task that grows is reported', () => {
