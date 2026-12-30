@@ -40,7 +40,7 @@ claude plugin install thalia-dev-flow@thalia
 | 1 Research and brief | Researches in parallel and writes a brief with testable acceptance criteria | |
 | 2 Clarify and plan | Asks only what would change the plan, then shows the plan | **Approve the plan** |
 | 3 Develop | Codes in small steps, with lint and type checks | |
-| 4 Test and review | Tester and reviewer run in parallel; then browser testing if users can see the change | |
+| 4 Test and review | Tester and reviewer run in parallel; then browser testing if users can see the change, with Web Vitals measured for front-end changes | |
 | 5 Definition of done | Collects evidence for each criterion and runs `dev-flow-check` | |
 | 6 Developer review | Shows changes, real test results, anything untested, and what to check by hand | **Approve or ask for changes** |
 | 7 Commit | Stages files by name, commits, drafts a PR description. Never pushes unless asked | Confirm the commit prompt |
@@ -77,6 +77,7 @@ To change an agent's model, edit the `model:` line in `agents/<name>.md`. A resu
 
 ## Limits to know
 
+- Web Vitals (LCP 2.5 s, INP 200 ms, CLS 0.1) are measured locally on one machine. A metric over its limit is fixed when this task caused it; an older problem is shown to you first. A local pass does not prove real users see the same.
 - Browser testing covers web pages only. Mobile and desktop changes are listed for you to check by hand.
 - The mobile and desktop checklists have not been run on a real project yet. Their open items are marked TODO.
 - Swift and Kotlin files are not auto-formatted.

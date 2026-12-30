@@ -36,6 +36,25 @@ These are the flows the team tests by hand most. Run the ones the change can aff
 4. **The app's main user journey.** Each project describes its steps in its `CLAUDE.md`.
 5. TODO: the team has not yet named a fifth flow.
 
+## Web Vitals for front-end changes
+
+A change is front-end when it touches anything the browser loads: views or templates, components, CSS, client-side JavaScript or TypeScript, images or fonts. For such a change:
+
+1. In the same qa run as the flows, give the qa agent each page the change affects and ask it to measure Web Vitals there.
+2. Hold each page to these limits, which are the "good" thresholds for Core Web Vitals:
+
+   | Metric | What it measures | Limit |
+   |---|---|---|
+   | LCP | Time until the main content is shown | 2.5 s |
+   | INP | Delay between an interaction and the next screen update | 200 ms |
+   | CLS | How much the layout shifts unexpectedly | 0.1 |
+
+3. Measure on a production build when the project has a build and a command to serve it. A dev server makes LCP and INP worse than users see, so if a metric is over on a dev server, measure again on a production build before changing code.
+4. If a metric is over its limit, find the cause. When the cause is in code this task changed, fix it under the coding rules and have qa measure again. When the cause was there before this task, fixing it is a scope change: show the developer the numbers and ask.
+5. At stage 6, report the numbers for each page, before and after any fix. Say that they are local measurements from one machine, so a pass here does not prove real users see the same.
+
+Usual causes: for LCP, a large unoptimised image, render-blocking scripts or styles, or main content rendered late on the client; for INP, long synchronous work in an event handler or a heavy re-render; for CLS, images or embeds without dimensions, content inserted above what is already shown, or late-loading fonts.
+
 ## End-to-end tests
 
 - Look for an existing framework: `playwright.config.*`, `cypress.config.*`, Laravel Dusk (`tests/Browser`), or Pest browser tests.

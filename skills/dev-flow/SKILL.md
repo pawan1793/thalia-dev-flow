@@ -98,7 +98,7 @@ Base: <output of git rev-parse HEAD at the start>
    - `thalia-dev-flow:tester` in `verify` mode, with the brief, the changed files and the test command.
    - `thalia-dev-flow:reviewer`, with the brief, the diff path and the new-file list. Do not give it your reasoning or conclusions.
 3. Fix the confirmed findings under the coding rules, rerun the tests, refresh the diff, and run the reviewer once more on the final diff, which now includes the new tests.
-4. If users can see or trigger the change, start the app as the platform file says and run `thalia-dev-flow:qa` with the local URL, the flows to exercise, the acceptance criteria and where the test logins are documented.
+4. If users can see or trigger the change, start the app as the platform file says and run `thalia-dev-flow:qa` with the local URL, the flows to exercise, the acceptance criteria and where the test logins are documented. For a front-end change on web, also have qa measure Web Vitals as the web platform file says, and fix any metric over its limit.
 5. When you have run the same qa flow more than once, have the tester turn it into a permanent end-to-end test if the project has an end-to-end framework. If it has none, propose one; that is a new dependency.
 
 ## Stage 5: Definition of done
